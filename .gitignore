@@ -1,0 +1,6 @@
+/_build/
+/target/
+/.moon/
+/.local/
+/node_modules/
+*.tmp

@@ -1,0 +1,147 @@
+///|
+extern "js" fn arg_count() -> Int32 = "() => process.argv.length - 2"
+
+///|
+extern "js" fn arg(index : Int32) -> String = "(index) => process.argv[index + 2]"
+
+///|
+extern "js" fn set_exit(code : Int32) -> Unit = "(code) => { process.exitCode = code }"
+
+///|
+extern "js" fn stderr(message : String) -> Unit = "(message) => console.error(message)"
+
+///|
+extern "js" fn scan(root : String) -> String = "(root) => globalThis.moonMoveHost.scan(root)"
+
+///|
+extern "js" fn read_text(file : String) -> String = "(file) => globalThis.moonMoveHost.readText(file)"
+
+///|
+extern "js" fn write_text(file : String, text : String) -> Unit = "(file, text) => globalThis.moonMoveHost.writeText(file, text)"
+
+///|
+extern "js" fn repair_directory(root : String, relative : String) -> Unit = "(root, relative) => globalThis.moonMoveHost.ensureDirectory(root, relative)"
+
+///|
+extern "js" fn copy_one(
+  source : String,
+  source_path : String,
+  destination : String,
+  target_path : String,
+  size : String,
+  hash : String,
+) -> String = "(...args) => globalThis.moonMoveHost.copyOne(...args)"
+
+///|
+let usage : String =
+  #|moonmovecheck scan SOURCE INVENTORY.json
+  #|moonmovecheck plan INVENTORY.json windows|fat32|posix DRAFT.json
+  #|moonmovecheck approve DRAFT.json APPROVED.json
+  #|moonmovecheck verify APPROVED.json TARGET
+  #|moonmovecheck repair APPROVED.json SOURCE TARGET
+  #|moonmovecheck compare SOURCE TARGET windows|fat32|posix
+
+///|
+fn read_inventory(root : String) -> @move.Inventory raise {
+  @move.Inventory::decode(scan(root))
+}
+
+///|
+fn show_verification(report : @move.Report) -> Unit {
+  println(@json.ToJson::to_json(report).stringify(indent=2))
+  if !report.complete {
+    set_exit(1)
+  }
+}
+
+///|
+fn repair(
+  plan : @move.MovePlan,
+  source : String,
+  target : String,
+) -> Unit raise {
+  let report = @move.audit(plan, read_inventory(target))
+  if report.complete {
+    show_verification(report)
+    return
+  }
+  for directory in report.missing_directories {
+    repair_directory(target, directory)
+  }
+  for index, file in report.files {
+    if file.status == "missing" || file.status == "elsewhere" {
+      let expected = plan.files[index].source
+      let issue = copy_one(
+        source,
+        expected.path,
+        target,
+        file.target,
+        expected.size,
+        expected.sha256,
+      )
+      if issue != "" {
+        stderr("\{file.source} -> \{file.target}: \{issue}")
+      }
+    }
+  }
+  show_verification(@move.audit(plan, read_inventory(target)))
+}
+
+///|
+fn run(args : Array[String]) -> Unit raise {
+  match args[:] {
+    ["scan", source, output] =>
+      write_text(
+        output,
+        @json.ToJson::to_json(read_inventory(source)).stringify(indent=2),
+      )
+    ["plan", input, profile, output] => {
+      let source = @move.Inventory::decode(read_text(input))
+      let draft = @move.build_plan(source, profile)
+      write_text(output, @json.ToJson::to_json(draft).stringify(indent=2))
+      for directory in draft.directories {
+        if directory.source != directory.target {
+          println("\{directory.source} -> \{directory.target}")
+        }
+      }
+      for file in draft.files {
+        if file.source.path != file.target {
+          println("\{file.source.path} -> \{file.target}")
+        }
+      }
+    }
+    ["approve", input, output] => {
+      let approved = @move.MovePlan::decode(read_text(input)).approve()
+      write_text(output, @json.ToJson::to_json(approved).stringify(indent=2))
+    }
+    ["verify", input, target] =>
+      show_verification(
+        @move.audit(
+          @move.MovePlan::decode(read_text(input)),
+          read_inventory(target),
+        ),
+      )
+    ["repair", input, source, target] =>
+      repair(@move.MovePlan::decode(read_text(input)), source, target)
+    ["compare", source, target, profile] => {
+      let plan = @move.build_plan(read_inventory(source), profile).approve()
+      show_verification(@move.audit(plan, read_inventory(target)))
+    }
+    [] | ["--help"] | ["-h"] => println(usage)
+    _ => {
+      stderr(usage)
+      set_exit(2)
+    }
+  }
+}
+
+///|
+fn main {
+  let args = Array::makei(arg_count(), arg)
+  run(args) catch {
+    error => {
+      stderr(error.to_string())
+      set_exit(2)
+    }
+  }
+}

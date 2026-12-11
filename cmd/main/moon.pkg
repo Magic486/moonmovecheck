@@ -1,0 +1,6 @@
+import {
+  "Magic486/moonmovecheck" @move,
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "executable")
