@@ -27,6 +27,8 @@ node bin/moonmovecheck.cjs verify approved.json new --html result-after-copy.htm
 
 旧盘暂时不在手边时，`fill approved.json new` 可利用目标盘上已核对过的同内容副本补到约定位置。它会再次校验候选内容，保留候选原件和已有目标文件，找不到可靠副本的项目继续留在报告里。
 
+目标位置已有冲突时，可执行 `recover approved.json old new recovery`。`recovery` 应是单独的已有目录。工具将内容不一致、被占用或不可读取的项目中能核对的源件写入该目录，按原定路径读回验证。JSON 分别报告正式目标和恢复目录，退出码反映恢复副本的验收结果。正式目标与旧盘上的文件均会保留。
+
 没有事前清单时，可比较两个目录的当前状态。直接比较会保留原路径和字母大小写。
 
 ```sh

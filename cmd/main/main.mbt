@@ -54,6 +54,7 @@ let usage : String =
   #|moonmovecheck verify APPROVED.json TARGET [--html REPORT.html]
   #|moonmovecheck repair APPROVED.json SOURCE TARGET [--html REPORT.html]
   #|moonmovecheck fill APPROVED.json TARGET [--html REPORT.html]
+  #|moonmovecheck recover APPROVED.json SOURCE TARGET RECOVERY
   #|moonmovecheck compare SOURCE TARGET [--html REPORT.html]
 
 ///|
@@ -199,6 +200,13 @@ fn run(args : Array[String]) -> Unit raise {
       show_verification(
         repair(@move.MovePlan::decode(read_text(input)), None, target),
         html,
+      )
+    ["recover", input, source, target, recovery] =>
+      recover(
+        @move.MovePlan::decode(read_text(input)),
+        source,
+        target,
+        recovery,
       )
     ["compare", source, target] => {
       let plan = @move.build_plan(read_inventory(source), "posix").approve()
