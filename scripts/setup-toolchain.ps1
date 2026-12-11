@@ -1,0 +1,41 @@
+param([string] $Destination = (Join-Path $env:RUNNER_TEMP 'moonbit-rc1'))
+
+$ErrorActionPreference = 'Stop'
+$version = '1.0.0-rc1%2B3c0520448'
+$base = 'https://cli.moonbitlang.com'
+if ($IsWindows) {
+    $bundle = 'moonbit-windows-x86_64.zip'
+    $core = "core-$version.zip"
+    $bundleHash = '6f2d0b32a2327decbcee14b39bd037c831ab055b6faf5bb9d1afe5db28fda0ab'
+    $coreHash = '77e1b9c73a9aba7bfa7a5c06687ba7ab2335305c8328e168bdc25d9f6237a08c'
+} else {
+    $bundle = 'moonbit-linux-x86_64.tar.gz'
+    $core = "core-$version.tar.gz"
+    $bundleHash = '113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0'
+    $coreHash = 'a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751'
+}
+
+$install = New-Item -ItemType Directory -Path $Destination
+$library = New-Item -ItemType Directory -Path (Join-Path $install 'lib')
+function Extract-MoonArchive($Url, $Expected, $File, $Output) {
+    curl -fsSL --retry 2 $Url -o $File
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $File).Hash -ine $Expected) {
+        throw "MoonBit archive checksum mismatch: $File"
+    }
+    if ($IsWindows) {
+        Expand-Archive -LiteralPath $File -DestinationPath $Output -Force
+    } else {
+        tar -xzf $File -C $Output
+        if ($LASTEXITCODE) { throw "Failed to extract $File" }
+    }
+    Remove-Item -LiteralPath $File
+}
+Extract-MoonArchive "$base/binaries/$version/$bundle" $bundleHash (Join-Path $install $bundle) $install
+Extract-MoonArchive "$base/cores/$core" $coreHash (Join-Path $install $core) $library
+$bin = Join-Path $install 'bin'
+$env:MOON_HOME = $install.FullName
+$env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+moon -C (Join-Path $library 'core') bundle --target js
+if ($LASTEXITCODE) { throw 'Failed to bundle the JS core.' }
+if ($env:GITHUB_PATH) { Add-Content -LiteralPath $env:GITHUB_PATH -Value $bin }
+if ($env:GITHUB_ENV) { Add-Content -LiteralPath $env:GITHUB_ENV -Value "MOON_HOME=$($install.FullName)" }

@@ -1,0 +1,60 @@
+# MoonMoveCheck · 文件搬家验收
+
+把旧硬盘、Linux 目录或移动硬盘里的资料搬到新盘时，先确定每份文件应该落在哪，再按内容核对。MoonMoveCheck 能为 Windows 撞名文件生成改名草稿，接受用户确认的路径，找出漏件、坏件和放错位置的副本，并补拷空缺位置后复验。所有操作在本地执行。
+
+## 跑一遍
+
+需要 MoonBit 1.0 RC1（`moonc v1.0.0-rc1+3c0520448`）及 Node.js 24。构建后，在源数据目录与目标数据目录之外存放 JSON 和 HTML 报告。
+
+```sh
+moon build --target js
+node bin/moonmovecheck.cjs scan old inventory.json
+node bin/moonmovecheck.cjs plan inventory.json windows draft.json
+node bin/moonmovecheck.cjs approve draft.json approved.json
+node bin/moonmovecheck.cjs repair approved.json old new --html result.html
+```
+
+`old` 和 `new` 是两个已有目录。`plan` 打印需要改名的路径。在运行 `approve` 前可以打开 `draft.json`，修改条目 `target` 字段，路径须保留确认后的父目录关系，且每个目标路径只对应一项。`approve` 保存一份单独的已确认清单。原件和已有目标文件都受到保护。
+
+如果已经用资源管理器、Robocopy 或其他方式完成复制，可以直接执行下面的命令。命令会重新扫描目标目录，按确认路径核对 SHA-256。
+
+```sh
+node bin/moonmovecheck.cjs verify approved.json new --html result-after-copy.html
+```
+
+没有事前清单时，可比较两个目录的当前状态。直接比较会保留原路径和字母大小写。
+
+```sh
+node bin/moonmovecheck.cjs compare old new --html compare.html
+```
+
+JSON 结果写到标准输出。退出码 `0` 代表指定清单上的文件和目录通过，`1` 代表仍有差异或读取问题，`2` 代表输入或命令失败。目标已有的额外文件会单独列出。报告会把读不到的文件与真正缺失的文件区分开。内容相同但位置不同只作为候选提示，仍须确认预期路径上的文件。
+
+## 目标规则和边界
+
+| 规则 | 用途 |
+| --- | --- |
+| `windows` | 面向常见不区分大小写的目标目录。处理保留名、非法字符、尾随点或空格、过长的路径成分以及同目录撞名。改名会保留其他原本合规的名字。 |
+| `fat32` | 采用 `windows` 命名规则，并提前报出大于 4 GiB 减 1 字节的文件。这个档位的大小边界有测试，实机跨系统用例使用 NTFS。 |
+| `posix` | 保留大小写和文件名。Windows 上执行补拷须选 `windows` 或 `fat32`。 |
+
+首版处理普通文件、空目录和 UTF-8 文件名，逐块计算 SHA-256。符号链接、联接点、特殊文件、文件权限和备用数据流超出完整性承诺。大小写等价按 Unicode 大写做保守预检，实际文件系统仍负责最终的排他创建。建议在源与目标静止时验收，清单是扫描时读到的内容，适用于对照那次清单。若发现源件修改，补拷会拒绝该文件。目标已有的坏件需要先由用户移出验收位置，再补拷并复验。硬中断可能留下暂存目录或占用目标名的残件，报告会显示它们，源文件和已有目标文件由用户处置。
+
+## 可复现验证
+
+```sh
+moon test --target js --deny-warn
+moon build --target js --deny-warn
+node tests/e2e.cjs
+python tests/package_consumer.py
+```
+
+在 Windows、已启动的 Docker Desktop 和不区分大小写的 NTFS 工作目录下，执行 `pwsh -File scripts/cross-platform.ps1`。脚本在 Linux 容器的文件系统上建立两份大小写撞名文件，生成并确认不同的 Windows 目标路径，复制到 Windows 工作目录。Windows 端运行 CLI 复验，并用 `Get-FileHash` 对照 Linux 的 `sha256sum`。样本字节由脚本生成，临时报告写入 `_build/`。
+
+## 作为库使用
+
+`moon add Magic486/moonmovecheck@0.1.0`。公开 API 接收 `Inventory`，以 `build_plan` 生成草稿，由 `approve()` 校验并确认，再通过 `audit` 与目标目录的清单比较。`Report::to_html` 返回离线报告。CLI 的 Node.js 层只处理文件系统、进程入口和流式哈希。公开接口与具体消费示例见 `pkg.generated.mbti` 和 `tests/package_consumer.py`。
+
+## 来源与许可
+
+MIT。目录映射、核对语义和补拷流程用 MoonBit 独立实现，开发有 AI 辅助。命名和容量规则参考 [Windows 文件命名](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file) 和 [文件系统功能对照](https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison)，没有引入其实现代码。对比对象为 [MoonLibSync](https://mooncakes.io/docs/YKDshaxing/moonlibsync@0.7.3)、[FreeFileSync](https://freefilesync.org/manual.php?topic=comparison-settings) 和 [rclone check](https://rclone.org/commands/rclone_check/)。

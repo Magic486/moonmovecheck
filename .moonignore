@@ -1,0 +1,10 @@
+/.git/
+/.github/
+/_build/
+/target/
+/.moon/
+/.local/
+/node_modules/
+/project-proposal.md
+/scripts/setup-toolchain.ps1
+*.tmp

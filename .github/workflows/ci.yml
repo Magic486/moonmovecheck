@@ -1,0 +1,30 @@
+name: Validate MoonMoveCheck
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: ./scripts/setup-toolchain.ps1
+      - shell: pwsh
+        run: |
+          moon version --all
+          moon fmt --check
+          moon check --target js --deny-warn
+          moon test --target js --deny-warn
+          moon build --target js --deny-warn
+          node tests/e2e.cjs
+          python tests/package_consumer.py
