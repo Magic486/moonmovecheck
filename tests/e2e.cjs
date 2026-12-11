@@ -1,0 +1,92 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+
+const project = path.join(__dirname, '..');
+const cli = path.join(project, 'bin', 'moonmovecheck.cjs');
+const temporaryRoot = fs.realpathSync(os.tmpdir());
+const work = fs.mkdtempSync(path.join(temporaryRoot, 'moonmovecheck-e2e-'));
+const inWork = name => path.join(work, name);
+const read = name => JSON.parse(fs.readFileSync(inWork(name), 'utf8'));
+const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+function run(args, status = 0, preload) {
+  const extra = preload ? ['-r', preload] : [];
+  const result = spawnSync(process.execPath, [...extra, cli, ...args], { encoding: 'utf8' });
+  assert.equal(result.status, status, result.stderr || result.stdout);
+  return result.stdout;
+}
+
+try {
+  const source = inWork('old');
+  const target = inWork('new');
+  fs.mkdirSync(path.join(source, 'empty'), { recursive: true });
+  fs.mkdirSync(path.join(target, 'other'), { recursive: true });
+  fs.writeFileSync(path.join(source, '合同.txt'), 'AAAA');
+  fs.writeFileSync(path.join(source, 'drift.txt'), 'BBBB');
+  fs.writeFileSync(path.join(source, 'moved.txt'), 'CCCC');
+  fs.writeFileSync(path.join(target, 'drift.txt'), 'bbbb');
+  fs.writeFileSync(path.join(target, 'other', 'moved.txt'), 'CCCC');
+  run(['scan', source, inWork('source.json')]);
+  run(['plan', inWork('source.json'), 'windows', inWork('draft.json')]);
+  run(['verify', inWork('draft.json'), target], 2);
+  run(['approve', inWork('draft.json'), inWork('approved.json')]);
+  const approved = inWork('approved.json');
+  const report = JSON.parse(run(['verify', approved, target, '--html', inWork('report.html')], 1));
+  const statuses = Object.fromEntries(report.files.map(file => [file.source, file.status]));
+  assert.deepEqual(statuses, { '合同.txt': 'missing', 'drift.txt': 'different', 'moved.txt': 'elsewhere' });
+  assert.deepEqual(report.files.find(file => file.source === 'moved.txt').candidates, ['other/moved.txt']);
+  assert.deepEqual(report.missing_directories, ['empty']);
+  assert.ok(fs.readFileSync(inWork('report.html'), 'utf8').includes('内容不一致'));
+
+  // Stop the real CLI after the first successfully staged and verified transfer.
+  const hook = inWork('interrupt.cjs');
+  fs.writeFileSync(hook, `const fsHost = require(${JSON.stringify(path.join(project, 'bin', 'filesystem.cjs'))});
+const copy = fsHost.copyOne;
+fsHost.copyOne = (...args) => {
+  const result = copy(...args);
+  if (!result) process.exit(130);
+  return result;
+};`);
+  run(['repair', approved, source, target], 130, hook);
+  const prior = JSON.parse(run(['verify', approved, target], 1));
+  assert.equal(prior.matched, 1);
+  const first = prior.files.find(file => file.status === 'matched').target;
+  const firstTime = fs.statSync(path.join(target, first), { bigint: true }).mtimeNs;
+  const repaired = JSON.parse(run(['repair', approved, source, target], 1));
+  assert.equal(repaired.matched, 2);
+  assert.equal(fs.statSync(path.join(target, first), { bigint: true }).mtimeNs, firstTime);
+  assert.equal(fs.readFileSync(path.join(target, 'drift.txt'), 'utf8'), 'bbbb');
+  fs.renameSync(path.join(target, 'drift.txt'), path.join(target, 'drift.review.txt'));
+  fs.writeFileSync(path.join(source, 'drift.txt'), 'NEW!');
+  const changed = JSON.parse(run(['repair', approved, source, target], 1));
+  assert.match(changed.repair_issues[0].reason, /Source differs/);
+  assert.equal(fs.existsSync(path.join(target, 'drift.txt')), false);
+  fs.writeFileSync(path.join(source, 'drift.txt'), 'BBBB');
+  const final = JSON.parse(run(['repair', approved, source, target]));
+  assert.equal(final.complete, true);
+  for (const item of read('approved.json').files) {
+    assert.equal(hash(path.join(target, item.target)), hash(path.join(source, item.source.path)));
+  }
+  run(['repair', approved, source, source], 2);
+  if (process.platform !== 'win32') {
+    const collision = inWork('collision');
+    fs.mkdirSync(collision);
+    fs.writeFileSync(path.join(collision, 'Report.pdf'), 'one');
+    fs.writeFileSync(path.join(collision, 'report.pdf'), 'two');
+    run(['scan', collision, inWork('collision.json')]);
+    run(['plan', inWork('collision.json'), 'windows', inWork('collision-draft.json')]);
+    assert.deepEqual(read('collision-draft.json').files.map(file => file.target), ['Report.pdf', 'report-2.pdf']);
+  }
+  console.log('CLI integration passed on ' + process.platform);
+} finally {
+  const resolved = fs.realpathSync(work);
+  if (path.dirname(resolved) === temporaryRoot && path.basename(resolved).startsWith('moonmovecheck-e2e-')) {
+    fs.rmSync(resolved, { recursive: true, force: true });
+  }
+}

@@ -5,6 +5,7 @@ pub(all) struct FileResult {
   target : String
   status : String
   candidates : Array[String]
+  candidate_count : Int32
 }
 
 ///|
@@ -16,6 +17,19 @@ pub(all) struct Report {
   missing_directories : Array[String]
   extra_files : Array[String]
   scan_issues : Array[ScanIssue]
+  repair_issues : Array[ScanIssue]
+}
+
+///|
+fn has_unreadable_ancestor(path : String, issues : Set[String]) -> Bool {
+  let mut ancestor = path
+  while ancestor != "" {
+    if issues.contains(ancestor) {
+      return true
+    }
+    ancestor = parent_path(ancestor)
+  }
+  issues.contains("")
 }
 
 ///|
@@ -33,8 +47,18 @@ pub fn audit(plan : MovePlan, target : Inventory) -> Report raise MoveError {
       None => by_identity[identity] = [file.path]
     }
   }
+  for _, paths in by_identity {
+    paths.sort()
+  }
   let expected : Set[String] = Set([])
   let directories : Set[String] = Set(target.directories[:])
+  let occupied : Set[String] = Set([])
+  for path in target.directories {
+    occupied.insert(key(path, plan.profile))
+  }
+  for file in target.files {
+    occupied.insert(key(file.path, plan.profile))
+  }
   let issues : Set[String] = Set(target.issues.map(issue => issue.path)[:])
   let mut matched = 0
   let files = plan.files.map(fn(entry) {
@@ -46,19 +70,26 @@ pub fn audit(plan : MovePlan, target : Inventory) -> Report raise MoveError {
         "matched"
       }
       Some(_) => "different"
-      None if directories.contains(entry.target) => "blocked"
-      None if issues.contains(entry.target) => "unreadable"
+      None if has_unreadable_ancestor(entry.target, issues) => "unreadable"
+      None if occupied.contains(key(entry.target, plan.profile)) => "blocked"
       None if by_identity.contains(identity) => "elsewhere"
       None => "missing"
     }
-    let candidates = if status == "elsewhere" {
-      let found = by_identity[identity].copy()
-      found.sort()
-      found
+    let (candidates, candidate_count) = if status != "matched" &&
+      by_identity.contains(identity) {
+      let found = by_identity[identity]
+      let count = found.length()
+      (Array::makei(count.min(8), index => found[index]), count)
     } else {
-      []
+      ([], 0)
     }
-    { source: entry.source.path, target: entry.target, status, candidates, }
+    {
+      source: entry.source.path,
+      target: entry.target,
+      status,
+      candidates,
+      candidate_count,
+    }
   })
   let missing_directories = plan.directories.filter_map(entry => {
     if directories.contains(entry.target) {
@@ -84,5 +115,6 @@ pub fn audit(plan : MovePlan, target : Inventory) -> Report raise MoveError {
     missing_directories,
     extra_files,
     scan_issues: target.issues.copy(),
+    repair_issues: [],
   }
 }

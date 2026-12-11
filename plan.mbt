@@ -115,6 +115,17 @@ fn parent_path(path : String) -> String {
 }
 
 ///|
+fn leaf(path : String) -> String {
+  let parts = components(path)
+  parts[parts.length() - 1]
+}
+
+///|
+fn compatible_name(name : String, profile : String) -> Bool {
+  profile == "posix" || (name.length() <= 255 && windows_name(name) == name)
+}
+
+///|
 fn validate_inventory(
   inv : Inventory,
   allow_issues : Bool,
@@ -187,12 +198,7 @@ fn validate_plan(plan : MovePlan) -> Unit raise MoveError {
   let validate_target = fn(source : String, target : String) raise MoveError {
     let target_key = key(target, plan.profile)
     guard valid_relative(target) &&
-      (
-        plan.profile == "posix" ||
-        components(target).all(part => {
-          windows_name(part) == part && part.length() <= 255
-        })
-      ) &&
+      components(target).all(part => compatible_name(part, plan.profile)) &&
       !used.contains(target_key) else {
       raise InvalidPlan("invalid or colliding target: " + target)
     }
@@ -245,27 +251,41 @@ pub fn build_plan(
     order.push(file.path)
   }
   order.sort()
+  // Preserve an original compatible spelling before allocating renamed siblings.
+  let preferred : Map[String, String] = Map([])
+  for path in order {
+    let name = leaf(path)
+    let identity = join_path(parent_path(path), key(name, profile))
+    if compatible_name(name, profile) && !preferred.contains(identity) {
+      preferred[identity] = path
+    }
+  }
   let directory_targets : Map[String, String] = { "": "" }
   let reserved : Set[String] = Set([])
   let dirs : Array[DirectoryMove] = []
   let files : Array[FileMove] = []
   for path in order {
-    let parts = components(path)
-    let original = parts[parts.length() - 1]
+    let original = leaf(path)
     let file = paths[path]
-    let parent = directory_targets[parent_path(path)]
-    let name = if profile == "posix" ||
-      (original.length() <= 240 && windows_name(original) == original) {
-      original
-    } else {
-      let cleaned = windows_name(original).iter().take(120)
-      windows_name(String::from_iter(cleaned))
-    }
-    let mut entry = join_path(parent, name)
-    let mut suffix = 2
-    while reserved.contains(key(entry, profile)) {
-      entry = join_path(parent, suffixed(name, suffix, file is None))
-      suffix += 1
+    let source_parent = parent_path(path)
+    let parent = directory_targets[source_parent]
+    let identity = join_path(source_parent, key(original, profile))
+    let mut entry = join_path(parent, original)
+    if preferred.get(identity) != Some(path) {
+      let clean = windows_name(original)
+      let name = if clean.length() <= 240 {
+        clean
+      } else {
+        windows_name(String::from_iter(clean.iter().take(120)))
+      }
+      let mut proposal = name
+      let mut suffix = 2
+      while preferred.contains(join_path(source_parent, key(proposal, profile))) ||
+            reserved.contains(key(join_path(parent, proposal), profile)) {
+        proposal = suffixed(name, suffix, file is None)
+        suffix += 1
+      }
+      entry = join_path(parent, proposal)
     }
     reserved.insert(key(entry, profile))
     match file {

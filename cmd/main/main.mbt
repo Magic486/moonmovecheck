@@ -20,7 +20,14 @@ extern "js" fn read_text(file : String) -> String = "(file) => globalThis.moonMo
 extern "js" fn write_text(file : String, text : String) -> Unit = "(file, text) => globalThis.moonMoveHost.writeText(file, text)"
 
 ///|
-extern "js" fn repair_directory(root : String, relative : String) -> Unit = "(root, relative) => globalThis.moonMoveHost.ensureDirectory(root, relative)"
+extern "js" fn prepare_repair(
+  source : String,
+  target : String,
+  profile : String,
+) -> Unit = "(...args) => globalThis.moonMoveHost.prepareRepair(...args)"
+
+///|
+extern "js" fn repair_directory(root : String, relative : String) -> String = "(...args) => globalThis.moonMoveHost.ensureDirectory(...args)"
 
 ///|
 extern "js" fn copy_one(
@@ -37,9 +44,9 @@ let usage : String =
   #|moonmovecheck scan SOURCE INVENTORY.json
   #|moonmovecheck plan INVENTORY.json windows|fat32|posix DRAFT.json
   #|moonmovecheck approve DRAFT.json APPROVED.json
-  #|moonmovecheck verify APPROVED.json TARGET
-  #|moonmovecheck repair APPROVED.json SOURCE TARGET
-  #|moonmovecheck compare SOURCE TARGET windows|fat32|posix
+  #|moonmovecheck verify APPROVED.json TARGET [--html REPORT.html]
+  #|moonmovecheck repair APPROVED.json SOURCE TARGET [--html REPORT.html]
+  #|moonmovecheck compare SOURCE TARGET [--html REPORT.html]
 
 ///|
 fn read_inventory(root : String) -> @move.Inventory raise {
@@ -47,7 +54,10 @@ fn read_inventory(root : String) -> @move.Inventory raise {
 }
 
 ///|
-fn show_verification(report : @move.Report) -> Unit {
+fn show_verification(report : @move.Report, html : String?) -> Unit {
+  if html is Some(file) {
+    write_text(file, report.to_html())
+  }
   println(@json.ToJson::to_json(report).stringify(indent=2))
   if !report.complete {
     set_exit(1)
@@ -59,14 +69,18 @@ fn repair(
   plan : @move.MovePlan,
   source : String,
   target : String,
-) -> Unit raise {
+) -> @move.Report raise {
+  prepare_repair(source, target, plan.profile)
   let report = @move.audit(plan, read_inventory(target))
   if report.complete {
-    show_verification(report)
-    return
+    return report
   }
+  let issues : Array[@move.ScanIssue] = []
   for directory in report.missing_directories {
-    repair_directory(target, directory)
+    let issue = repair_directory(target, directory)
+    if issue != "" {
+      issues.push({ path: directory, reason: issue, })
+    }
   }
   for index, file in report.files {
     if file.status == "missing" || file.status == "elsewhere" {
@@ -80,16 +94,22 @@ fn repair(
         expected.sha256,
       )
       if issue != "" {
-        stderr("\{file.source} -> \{file.target}: \{issue}")
+        issues.push({ path: file.target, reason: issue, })
       }
     }
   }
-  show_verification(@move.audit(plan, read_inventory(target)))
+  { ..@move.audit(plan, read_inventory(target)), repair_issues: issues, }
 }
 
 ///|
 fn run(args : Array[String]) -> Unit raise {
-  match args[:] {
+  let (arguments, html) = match args[:] {
+    [.. initial, "--html", report] if ["verify", "repair", "compare"].contains(
+        args[0],
+      ) => (initial, Some(report))
+    _ => (args[:], None)
+  }
+  match arguments {
     ["scan", source, output] =>
       write_text(
         output,
@@ -120,12 +140,16 @@ fn run(args : Array[String]) -> Unit raise {
           @move.MovePlan::decode(read_text(input)),
           read_inventory(target),
         ),
+        html,
       )
     ["repair", input, source, target] =>
-      repair(@move.MovePlan::decode(read_text(input)), source, target)
-    ["compare", source, target, profile] => {
-      let plan = @move.build_plan(read_inventory(source), profile).approve()
-      show_verification(@move.audit(plan, read_inventory(target)))
+      show_verification(
+        repair(@move.MovePlan::decode(read_text(input)), source, target),
+        html,
+      )
+    ["compare", source, target] => {
+      let plan = @move.build_plan(read_inventory(source), "posix").approve()
+      show_verification(@move.audit(plan, read_inventory(target)), html)
     }
     [] | ["--help"] | ["-h"] => println(usage)
     _ => {

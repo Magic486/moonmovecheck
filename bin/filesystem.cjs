@@ -13,6 +13,21 @@ function safeDirectory(root) {
   return fs.realpathSync.native(resolved);
 }
 
+function prepareRepair(source, target, profile) {
+  if (process.platform === 'win32' && profile === 'posix') {
+    throw new Error('A Windows repair requires the windows or fat32 profile');
+  }
+  const old = safeDirectory(source);
+  const next = safeDirectory(target);
+  const isInside = (parent, child) => {
+    const relative = path.relative(parent, child);
+    return !path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..';
+  };
+  if (isInside(old, next) || isInside(next, old)) {
+    throw new Error('Source and target roots must not overlap');
+  }
+}
+
 function segments(relative) {
   const parts = relative.split('/');
   if (parts.some(part => !part || part === '.' || part === '..' || part.includes('\0') ||
@@ -79,6 +94,8 @@ function scan(rootPath) {
   while (pending.length) {
     const { relative, full } = pending.pop();
     try {
+      const stat = fs.lstatSync(full);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Directory changed during scan');
       // Round-trip bytes on POSIX, where names need not be UTF-8.
       const entries = fs.readdirSync(full, { encoding: 'buffer' }).sort(Buffer.compare);
       for (const bytes of entries) {
@@ -149,7 +166,15 @@ function copyOne(sourceRoot, sourcePath, targetRoot, targetPath, size, sha256) {
 module.exports = {
   scan,
   copyOne,
-  ensureDirectory: (root, relative) => directory(safeDirectory(root), segments(relative), true),
+  prepareRepair,
+  ensureDirectory(root, relative) {
+    try {
+      directory(safeDirectory(root), segments(relative), true);
+      return '';
+    } catch (error) {
+      return error.code || error.message;
+    }
+  },
   readText: file => fs.readFileSync(file, 'utf8'),
   writeText: (file, text) => fs.writeFileSync(file, text + '\n', { encoding: 'utf8', flag: 'wx' }),
 };
