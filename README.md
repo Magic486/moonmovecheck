@@ -60,6 +60,8 @@ python tests/package_consumer.py
 
 在 Windows、已启动的 Docker Desktop 和不区分大小写的 NTFS 工作目录下，执行 `pwsh -File scripts/cross-platform.ps1`。脚本在 Linux 容器的文件系统上建立两份大小写撞名文件，生成并确认不同的 Windows 目标路径，复制到 Windows 工作目录。Windows 端运行 CLI 复验，并用 `Get-FileHash` 对照 Linux 的 `sha256sum`。样本字节由脚本生成，临时报告写入 `_build/`。
 
+也可以在独立 Linux 主机上复现。Windows 端使用 Python 3.12、PowerShell 7 和已配置的 SSH 别名，执行 `python tests/ssh_roundtrip.py --host SSH_ALIAS`。脚本从当前 Git 提交构建 CLI，在 Linux 临时目录生成样本，在 Windows 对照源清单确认改名，经 SCP 传输，再进行跨机 SHA-256 核对。审阅页、验收页和脱敏证据写到 `_build/ssh-roundtrip-*`。
+
 ## 作为库使用
 
 `moon add Magic486/moonmovecheck@0.1.0`。公开 API 接收 `Inventory`，以 `build_plan` 生成草稿，由 `approve()` 校验并确认，再通过 `audit` 与目标目录的清单比较。`Report::to_html` 返回离线报告。CLI 的 Node.js 层只处理文件系统、进程入口和流式哈希。公开接口与具体消费示例见 `pkg.generated.mbti` 和 `tests/package_consumer.py`。
