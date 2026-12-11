@@ -65,6 +65,7 @@ pub(all) struct MovePlan {
   files : Array[FileMove]
 }
 pub fn MovePlan::approve(Self) -> Self raise MoveError
+pub fn MovePlan::approve_against(Self, Inventory) -> Self raise MoveError
 pub fn MovePlan::decode(String) -> Self raise
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

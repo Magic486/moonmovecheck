@@ -43,7 +43,7 @@ extern "js" fn copy_one(
 let usage : String =
   #|moonmovecheck scan SOURCE INVENTORY.json
   #|moonmovecheck plan INVENTORY.json windows|fat32|posix DRAFT.json
-  #|moonmovecheck approve DRAFT.json APPROVED.json
+  #|moonmovecheck approve DRAFT.json APPROVED.json [--inventory INVENTORY.json]
   #|moonmovecheck verify APPROVED.json TARGET [--html REPORT.html]
   #|moonmovecheck repair APPROVED.json SOURCE TARGET [--html REPORT.html]
   #|moonmovecheck compare SOURCE TARGET [--html REPORT.html]
@@ -132,6 +132,13 @@ fn run(args : Array[String]) -> Unit raise {
     }
     ["approve", input, output] => {
       let approved = @move.MovePlan::decode(read_text(input)).approve()
+      write_text(output, @json.ToJson::to_json(approved).stringify(indent=2))
+    }
+    ["approve", input, output, "--inventory", inventory] => {
+      let snapshot = @move.Inventory::decode(read_text(inventory))
+      let approved = @move.MovePlan::decode(read_text(input)).approve_against(
+        snapshot,
+      )
       write_text(output, @json.ToJson::to_json(approved).stringify(indent=2))
     }
     ["verify", input, target] =>

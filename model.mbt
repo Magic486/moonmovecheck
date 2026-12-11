@@ -72,3 +72,38 @@ pub fn MovePlan::approve(self : MovePlan) -> MovePlan raise MoveError {
   validate_plan(self)
   { ..self, approved: true, }
 }
+
+///|
+/// Approve a reviewed destination mapping while retaining every scanned source entry.
+pub fn MovePlan::approve_against(
+  self : MovePlan,
+  source : Inventory,
+) -> MovePlan raise MoveError {
+  validate_plan(self)
+  validate_inventory(source, false)
+  let recorded_files = Map::from_iter(
+    source.files.iter().map(file => (file.path, file)),
+  )
+  let recorded_dirs = Set(source.directories[:])
+  guard self.files.length() == source.files.length() &&
+    self.directories.length() == source.directories.length() else {
+    raise InvalidPlan(
+      "review changed the number of source files or directories",
+    )
+  }
+  for entry in self.files {
+    guard recorded_files.get(entry.source.path) == Some(entry.source) else {
+      raise InvalidPlan(
+        "review changed the scanned source file: " + entry.source.path,
+      )
+    }
+  }
+  for entry in self.directories {
+    guard recorded_dirs.contains(entry.source) else {
+      raise InvalidPlan(
+        "review changed the scanned source directory: " + entry.source,
+      )
+    }
+  }
+  { ..self, approved: true, }
+}
