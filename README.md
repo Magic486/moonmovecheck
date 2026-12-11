@@ -25,6 +25,8 @@ node bin/moonmovecheck.cjs repair approved.json old new --html result.html
 node bin/moonmovecheck.cjs verify approved.json new --html result-after-copy.html
 ```
 
+旧盘暂时不在手边时，`fill approved.json new` 可利用目标盘上已核对过的同内容副本补到约定位置。它会再次校验候选内容，保留候选原件和已有目标文件，找不到可靠副本的项目继续留在报告里。
+
 没有事前清单时，可比较两个目录的当前状态。直接比较会保留原路径和字母大小写。
 
 ```sh

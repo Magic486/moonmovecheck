@@ -55,6 +55,17 @@ try {
   assert.deepEqual(report.missing_directories, ['empty']);
   assert.ok(fs.readFileSync(inWork('report.html'), 'utf8').includes('内容不一致'));
 
+  const stranded = inWork('no-old-drive');
+  fs.mkdirSync(path.join(stranded, 'loose'), { recursive: true });
+  fs.writeFileSync(path.join(stranded, 'loose', 'unsorted.txt'), 'CCCC');
+  fs.writeFileSync(path.join(stranded, 'drift.txt'), 'bbbb');
+  const reused = JSON.parse(run(['fill', approved, stranded], 1));
+  assert.equal(reused.matched, 1);
+  assert.equal(fs.readFileSync(path.join(stranded, 'moved.txt'), 'utf8'), 'CCCC');
+  assert.equal(fs.readFileSync(path.join(stranded, 'loose', 'unsorted.txt'), 'utf8'), 'CCCC');
+  assert.equal(fs.readFileSync(path.join(stranded, 'drift.txt'), 'utf8'), 'bbbb');
+  assert.equal(fs.existsSync(path.join(stranded, '合同.txt')), false);
+
   // Stop the real CLI after the first successfully staged and verified transfer.
   const hook = inWork('interrupt.cjs');
   fs.writeFileSync(hook, `const fsHost = require(${JSON.stringify(path.join(project, 'bin', 'filesystem.cjs'))});

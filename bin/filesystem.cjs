@@ -13,10 +13,14 @@ function safeDirectory(root) {
   return fs.realpathSync.native(resolved);
 }
 
-function prepareRepair(source, target, profile) {
+function checkWriteProfile(profile) {
   if (process.platform === 'win32' && profile === 'posix') {
-    throw new Error('A Windows repair requires the windows or fat32 profile');
+    throw new Error('Writing Windows targets requires the windows or fat32 profile');
   }
+}
+
+function prepareRepair(source, target, profile) {
+  checkWriteProfile(profile);
   const old = safeDirectory(source);
   const next = safeDirectory(target);
   const isInside = (parent, child) => {
@@ -170,6 +174,7 @@ module.exports = {
     return JSON.stringify({ ...result, files: result.files.map(file => file.path) });
   },
   copyOne,
+  checkWriteProfile,
   prepareRepair,
   ensureDirectory(root, relative) {
     try {

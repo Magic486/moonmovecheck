@@ -30,6 +30,9 @@ extern "js" fn prepare_repair(
 ) -> Unit = "(...args) => globalThis.moonMoveHost.prepareRepair(...args)"
 
 ///|
+extern "js" fn check_write_profile(profile : String) -> Unit = "(profile) => globalThis.moonMoveHost.checkWriteProfile(profile)"
+
+///|
 extern "js" fn repair_directory(root : String, relative : String) -> String = "(...args) => globalThis.moonMoveHost.ensureDirectory(...args)"
 
 ///|
@@ -50,6 +53,7 @@ let usage : String =
   #|moonmovecheck preflight PLAN.json TARGET
   #|moonmovecheck verify APPROVED.json TARGET [--html REPORT.html]
   #|moonmovecheck repair APPROVED.json SOURCE TARGET [--html REPORT.html]
+  #|moonmovecheck fill APPROVED.json TARGET [--html REPORT.html]
   #|moonmovecheck compare SOURCE TARGET [--html REPORT.html]
 
 ///|
@@ -71,10 +75,13 @@ fn show_verification(report : @move.Report, html : String?) -> Unit {
 ///|
 fn repair(
   plan : @move.MovePlan,
-  source : String,
+  source : String?,
   target : String,
 ) -> @move.Report raise {
-  prepare_repair(source, target, plan.profile)
+  match source {
+    Some(root) => prepare_repair(root, target, plan.profile)
+    None => check_write_profile(plan.profile)
+  }
   let report = @move.audit(plan, read_inventory(target))
   if report.complete {
     return report
@@ -92,19 +99,33 @@ fn repair(
     }
   }
   for index, file in report.files {
-    if file.status == "missing" || file.status == "elsewhere" {
-      let expected = plan.files[index].source
+    if file.status != "missing" && file.status != "elsewhere" {
+      continue
+    }
+    let expected = plan.files[index].source
+    let candidates = if source is Some(_) {
+      [expected.path]
+    } else {
+      file.candidates
+    }
+    let mut failure = ""
+    for candidate in candidates {
       let issue = copy_one(
-        source,
-        expected.path,
+        source.unwrap_or(target),
+        candidate,
         target,
         file.target,
         expected.size,
         expected.sha256,
       )
-      if issue != "" {
-        issues.push({ path: file.target, reason: issue, })
+      if issue == "" {
+        failure = ""
+        break
       }
+      failure = "\{candidate}: \{issue}"
+    }
+    if failure != "" {
+      issues.push({ path: file.target, reason: failure, })
     }
   }
   { ..@move.audit(plan, read_inventory(target)), repair_issues: issues, }
@@ -113,7 +134,7 @@ fn repair(
 ///|
 fn run(args : Array[String]) -> Unit raise {
   let (arguments, html) = match args[:] {
-    [.. initial, "--html", report] if ["verify", "repair", "compare"].contains(
+    [.. initial, "--html", report] if ["verify", "repair", "fill", "compare"].contains(
         args[0],
       ) => (initial, Some(report))
     _ => (args[:], None)
@@ -171,7 +192,12 @@ fn run(args : Array[String]) -> Unit raise {
       )
     ["repair", input, source, target] =>
       show_verification(
-        repair(@move.MovePlan::decode(read_text(input)), source, target),
+        repair(@move.MovePlan::decode(read_text(input)), Some(source), target),
+        html,
+      )
+    ["fill", input, target] =>
+      show_verification(
+        repair(@move.MovePlan::decode(read_text(input)), None, target),
         html,
       )
     ["compare", source, target] => {
