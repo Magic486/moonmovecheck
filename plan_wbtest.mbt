@@ -117,3 +117,32 @@ test "report HTML treats paths as escaped text" {
   assert_true(html.contains("&lt;script&gt;"))
   assert_false(html.contains("<script>"))
 }
+
+///|
+test "preflight catches alias and type conflicts in parent directories" {
+  let plan = build_plan(
+    {
+      files: [fake("photos/year/a", 'a'), fake("notes/a", 'b')],
+      directories: ["photos", "photos/year", "notes"],
+      issues: [],
+    },
+    "windows",
+  )
+  let result = preflight(plan, {
+    files: ["notes"],
+    directories: ["Photos"],
+    issues: [],
+  })
+  assert_false(result.ready)
+  let blocked = Map::from_iter(
+    result.conflicts.iter().map(issue => (issue.path, issue.reason)),
+  )
+  assert_true(blocked["photos/year/a"].contains("Photos"))
+  assert_true(blocked["notes/a"].contains("wrong type"))
+  let report = audit(plan.approve(), {
+    files: [fake("notes", 'b')],
+    directories: ["Photos"],
+    issues: [],
+  })
+  assert_eq(report.files.map(item => item.status), ["blocked", "blocked"])
+}

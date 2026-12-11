@@ -87,6 +87,7 @@ pub fn Report::to_html(self : Report) -> String {
   path_section(out, "缺失目录", self.missing_directories)
   path_section(out, "目标盘上的额外文件", self.extra_files)
   issue_section(out, "读取问题", self.scan_issues)
+  issue_section(out, "目标路径冲突", self.target_conflicts)
   issue_section(out, "补拷问题", self.repair_issues)
   out.write_string("</main></html>")
   out.to_string()

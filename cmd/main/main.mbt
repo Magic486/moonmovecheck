@@ -14,6 +14,9 @@ extern "js" fn stderr(message : String) -> Unit = "(message) => console.error(me
 extern "js" fn scan(root : String) -> String = "(root) => globalThis.moonMoveHost.scan(root)"
 
 ///|
+extern "js" fn layout(root : String) -> String = "(root) => globalThis.moonMoveHost.layout(root)"
+
+///|
 extern "js" fn read_text(file : String) -> String = "(file) => globalThis.moonMoveHost.readText(file)"
 
 ///|
@@ -44,6 +47,7 @@ let usage : String =
   #|moonmovecheck scan SOURCE INVENTORY.json
   #|moonmovecheck plan INVENTORY.json windows|fat32|posix DRAFT.json
   #|moonmovecheck approve DRAFT.json APPROVED.json [--inventory INVENTORY.json]
+  #|moonmovecheck preflight PLAN.json TARGET
   #|moonmovecheck verify APPROVED.json TARGET [--html REPORT.html]
   #|moonmovecheck repair APPROVED.json SOURCE TARGET [--html REPORT.html]
   #|moonmovecheck compare SOURCE TARGET [--html REPORT.html]
@@ -76,10 +80,15 @@ fn repair(
     return report
   }
   let issues : Array[@move.ScanIssue] = []
+  let blocked : Set[String] = Set(
+    report.target_conflicts.map(issue => issue.path)[:],
+  )
   for directory in report.missing_directories {
-    let issue = repair_directory(target, directory)
-    if issue != "" {
-      issues.push({ path: directory, reason: issue, })
+    if !blocked.contains(directory) {
+      let issue = repair_directory(target, directory)
+      if issue != "" {
+        issues.push({ path: directory, reason: issue, })
+      }
     }
   }
   for index, file in report.files {
@@ -140,6 +149,17 @@ fn run(args : Array[String]) -> Unit raise {
         snapshot,
       )
       write_text(output, @json.ToJson::to_json(approved).stringify(indent=2))
+    }
+    ["preflight", input, target] => {
+      let plan = @move.MovePlan::decode(read_text(input))
+      let result = @move.preflight(
+        plan,
+        @move.TargetLayout::decode(layout(target)),
+      )
+      println(@json.ToJson::to_json(result).stringify(indent=2))
+      if !result.ready {
+        set_exit(1)
+      }
     }
     ["verify", input, target] =>
       show_verification(

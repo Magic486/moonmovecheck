@@ -87,7 +87,7 @@ function fingerprint(file) {
   }
 }
 
-function scan(rootPath) {
+function scanTree(rootPath, readContents) {
   const root = safeDirectory(rootPath);
   const result = { files: [], directories: [], issues: [] };
   const pending = [{ relative: '', full: root }];
@@ -112,7 +112,7 @@ function scan(rootPath) {
             result.directories.push(child);
             pending.push({ relative: child, full: absolute });
           } else if (stat.isFile() && !stat.isSymbolicLink()) {
-            result.files.push({ path: child, ...fingerprint(absolute) });
+            result.files.push(readContents ? { path: child, ...fingerprint(absolute) } : { path: child });
           } else {
             result.issues.push({ path: child, reason: 'Link or unsupported file type' });
           }
@@ -128,7 +128,7 @@ function scan(rootPath) {
   result.files.sort(byPath);
   result.directories.sort();
   result.issues.sort(byPath);
-  return JSON.stringify(result);
+  return result;
 }
 
 function copyOne(sourceRoot, sourcePath, targetRoot, targetPath, size, sha256) {
@@ -164,7 +164,11 @@ function copyOne(sourceRoot, sourcePath, targetRoot, targetPath, size, sha256) {
 }
 
 module.exports = {
-  scan,
+  scan: root => JSON.stringify(scanTree(root, true)),
+  layout(root) {
+    const result = scanTree(root, false);
+    return JSON.stringify({ ...result, files: result.files.map(file => file.path) });
+  },
   copyOne,
   prepareRepair,
   ensureDirectory(root, relative) {

@@ -85,6 +85,22 @@ fsHost.copyOne = (...args) => {
     assert.equal(hash(path.join(target, item.target)), hash(path.join(source, item.source.path)));
   }
   run(['repair', approved, source, source], 2);
+
+  const occupied = inWork('occupied');
+  fs.mkdirSync(occupied);
+  fs.writeFileSync(path.join(occupied, 'empty'), 'existing');
+  fs.writeFileSync(path.join(occupied, 'drift.txt'), 'unchanged');
+  const noRead = inWork('preflight-no-file-reads.cjs');
+  fs.writeFileSync(noRead, `const fs = require('node:fs');
+const original = fs.openSync;
+fs.openSync = (file, ...args) => {
+  if (String(file).startsWith(${JSON.stringify(occupied)})) throw Error('preflight opened target content');
+  return original(file, ...args);
+};`);
+  const prep = JSON.parse(run(['preflight', approved, occupied], 1, noRead));
+  assert.deepEqual(prep.conflicts.map(issue => issue.path), ['empty']);
+  assert.deepEqual(prep.scan_issues, []);
+  assert.equal(fs.readFileSync(path.join(occupied, 'empty'), 'utf8'), 'existing');
   if (process.platform !== 'win32') {
     const collision = inWork('collision');
     fs.mkdirSync(collision);

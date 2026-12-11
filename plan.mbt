@@ -136,20 +136,31 @@ fn validate_inventory(
       "incomplete source inventory at \{first.path}: \{first.reason}",
     )
   }
+  for file in inv.files {
+    guard valid_fingerprint(file) else {
+      raise InvalidInventory("invalid fingerprint: " + file.path)
+    }
+  }
+  validate_paths(inv.files.map(file => file.path), inv.directories)
+}
+
+///|
+fn validate_paths(
+  files : Array[String],
+  directories : Array[String],
+) -> Unit raise MoveError {
   let paths : Map[String, Bool] = Map([])
-  for name in inv.directories {
+  for name in directories {
     guard valid_relative(name) && !paths.contains(name) else {
       raise InvalidInventory("invalid or repeated directory: " + name)
     }
     paths[name] = true
   }
-  for file in inv.files {
-    guard valid_relative(file.path) &&
-      valid_fingerprint(file) &&
-      !paths.contains(file.path) else {
-      raise InvalidInventory("invalid or repeated file: " + file.path)
+  for path in files {
+    guard valid_relative(path) && !paths.contains(path) else {
+      raise InvalidInventory("invalid or repeated file: " + path)
     }
-    paths[file.path] = false
+    paths[path] = false
   }
   for path, _ in paths {
     let parent = parent_path(path)
