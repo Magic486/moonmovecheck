@@ -21,6 +21,8 @@ jobs:
         run: ./scripts/setup-toolchain.ps1
       - shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ErrorActionPreference = 'Stop'
           moon version --all
           moon fmt --check
           moon check --target js --deny-warn

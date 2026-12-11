@@ -33,6 +33,10 @@ function Extract-MoonArchive($Url, $Expected, $File, $Output) {
 Extract-MoonArchive "$base/binaries/$version/$bundle" $bundleHash (Join-Path $install $bundle) $install
 Extract-MoonArchive "$base/cores/$core" $coreHash (Join-Path $install $core) $library
 $bin = Join-Path $install 'bin'
+if (-not $IsWindows) {
+    chmod +x (Join-Path $bin 'moon') (Join-Path $bin 'moonc') (Join-Path $bin 'moonrun')
+    if ($LASTEXITCODE) { throw 'Could not make the toolchain binaries executable.' }
+}
 $env:MOON_HOME = $install.FullName
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 moon -C (Join-Path $library 'core') bundle --target js
