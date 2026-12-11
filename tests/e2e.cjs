@@ -44,6 +44,10 @@ try {
   edited.files[0].target = 'reviewed.txt';
   edited.files.reverse();
   fs.writeFileSync(inWork('reviewed.json'), JSON.stringify(edited));
+  run(['preview', inWork('reviewed.json'), inWork('reviewed.html')]);
+  const review = fs.readFileSync(inWork('reviewed.html'), 'utf8');
+  assert.ok(review.includes('待确认') && review.includes('reviewed.txt'));
+  assert.equal(review.includes('一致'), false);
   run(['approve', inWork('reviewed.json'), inWork('reviewed-approved.json'), '--inventory', inWork('source.json')]);
   assert.ok(read('reviewed-approved.json').files.some(entry => entry.target === 'reviewed.txt'));
   run(['approve', inWork('draft.json'), inWork('approved.json'), '--inventory', inWork('source.json')]);

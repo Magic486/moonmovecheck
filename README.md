@@ -9,13 +9,15 @@
 ```sh
 moon build --target js
 node bin/moonmovecheck.cjs scan old inventory.json
-node bin/moonmovecheck.cjs plan inventory.json windows draft.json
+node bin/moonmovecheck.cjs plan inventory.json windows draft.json --html review.html
 node bin/moonmovecheck.cjs preflight draft.json new
 node bin/moonmovecheck.cjs approve draft.json approved.json --inventory inventory.json
 node bin/moonmovecheck.cjs repair approved.json old new --html result.html
 ```
 
 `old` 和 `new` 是两个已有目录。`plan` 打印需要改名的路径。在运行 `approve` 前可以打开 `draft.json`，修改条目 `target` 字段，路径须保留确认后的父目录关系，且每个目标路径只对应一项。带 `--inventory` 的 `approve` 会对照原始源目录清单，只有源路径、大小和指纹保持一致时才保存已确认清单。原件和已有目标文件都受到保护。
+
+`review.html` 可离线打开，只列发生变化的路径，包括因上级目录改名而改变位置的文件。编辑草稿后可运行 `preview draft.json review-updated.html` 重新生成审阅页。
 
 `preflight` 在复制前快速核对目标路径。它只读目录和文件类型，标出被占用的目录、大小写冲突和无法遍历的位置。退出码 `0` 代表这一轮路径预检通过，同名现有文件的内容由 `verify` 核对。
 

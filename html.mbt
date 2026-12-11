@@ -42,16 +42,22 @@ fn issue_section(
 }
 
 ///|
-pub fn Report::to_html(self : Report) -> String {
-  let out = StringBuilder()
+fn page_header(out : StringBuilder, title : String) -> Unit {
   out.write_string(
     (
       #|<!doctype html>
-      #|<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>文件搬家验收</title>
+      #|<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
       #|<style>body{font:16px system-ui,sans-serif;max-width:68rem;margin:2rem auto;padding:0 1rem;color:#18273b;background:#f7f9fc}table{width:100%;border-collapse:collapse;background:#fff}th,td{text-align:left;vertical-align:top;padding:.65rem;border-bottom:1px solid #dce4ee}code{overflow-wrap:anywhere;white-space:pre-wrap}.ok{color:#155e41}.attention{color:#963515}summary{cursor:pointer;margin:1rem 0}</style>
-      #|<main><h1>文件搬家验收</h1>
     ),
   )
+  let title = escape(title)
+  out.write_string("<title>\{title}</title><main><h1>\{title}</h1>")
+}
+
+///|
+pub fn Report::to_html(self : Report) -> String {
+  let out = StringBuilder()
+  page_header(out, "文件搬家验收")
   let state = if self.complete {
     "验收通过"
   } else {
@@ -91,4 +97,58 @@ pub fn Report::to_html(self : Report) -> String {
   issue_section(out, "补拷问题", self.repair_issues)
   out.write_string("</main></html>")
   out.to_string()
+}
+
+///|
+/// Render only paths affected by the draft so the user can review the proposed changes.
+pub fn MovePlan::review_html(self : MovePlan) -> String raise MoveError {
+  validate_plan(self)
+  let out = StringBuilder()
+  page_header(out, "搬家路径审阅")
+  let changed_directories = self.directories.filter(entry => {
+    entry.source != entry.target
+  })
+  let changed_files = self.files.filter(entry => {
+    entry.source.path != entry.target
+  })
+  let status = if self.approved { "已确认" } else { "待确认" }
+  let count = self.files.length() + self.directories.length()
+  let changed = changed_directories.length() + changed_files.length()
+  out.write_string(
+    "<p><strong>\{status}</strong> · 目标规则 <code>\{escape(self.profile)}</code></p>",
+  )
+  out.write_string(
+    "<p>\{changed} 项路径变化 · \{count - changed} 项沿用原路径</p>",
+  )
+  if changed > 0 {
+    out.write_string(
+      "<table><thead><tr><th>类型<th>原路径<th>拟用目标路径<th>变化原因</thead><tbody>",
+    )
+    for entry in changed_directories {
+      review_row(out, "目录", entry.source, entry.target)
+    }
+    for entry in changed_files {
+      review_row(out, "文件", entry.source.path, entry.target)
+    }
+    out.write_string("</tbody></table>")
+  }
+  out.write_string("</main></html>")
+  out.to_string()
+}
+
+///|
+fn review_row(
+  out : StringBuilder,
+  kind : String,
+  source : String,
+  target : String,
+) -> Unit {
+  let change = if leaf(source) == leaf(target) {
+    "上级目录改名"
+  } else {
+    "名称变更"
+  }
+  out.write_string(
+    "<tr><td>\{kind}<td><code>\{escape(source)}</code><td><code>\{escape(target)}</code><td>\{change}</tr>",
+  )
 }

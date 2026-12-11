@@ -146,3 +146,21 @@ test "preflight catches alias and type conflicts in parent directories" {
   })
   assert_eq(report.files.map(item => item.status), ["blocked", "blocked"])
 }
+
+///|
+test "review shows a renamed directory and its affected descendants" {
+  let plan = build_plan(
+    {
+      files: [fake("<folder>/kept.txt", 'a'), fake("other.txt", 'b')],
+      directories: ["<folder>"],
+      issues: [],
+    },
+    "windows",
+  )
+  let html = plan.review_html()
+  assert_true(html.contains("&lt;folder&gt;/kept.txt"))
+  assert_true(html.contains("_folder_/kept.txt"))
+  assert_true(html.contains("上级目录改名"))
+  assert_false(html.contains("other.txt"))
+  assert_true(plan.approve().review_html().contains("已确认"))
+}

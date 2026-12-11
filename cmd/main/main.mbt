@@ -48,7 +48,8 @@ extern "js" fn copy_one(
 ///|
 let usage : String =
   #|moonmovecheck scan SOURCE INVENTORY.json
-  #|moonmovecheck plan INVENTORY.json windows|fat32|posix DRAFT.json
+  #|moonmovecheck plan INVENTORY.json windows|fat32|posix DRAFT.json [--html REVIEW.html]
+  #|moonmovecheck preview PLAN.json REVIEW.html
   #|moonmovecheck approve DRAFT.json APPROVED.json [--inventory INVENTORY.json]
   #|moonmovecheck preflight PLAN.json TARGET
   #|moonmovecheck verify APPROVED.json TARGET [--html REPORT.html]
@@ -135,9 +136,9 @@ fn repair(
 ///|
 fn run(args : Array[String]) -> Unit raise {
   let (arguments, html) = match args[:] {
-    [.. initial, "--html", report] if ["verify", "repair", "fill", "compare"].contains(
-        args[0],
-      ) => (initial, Some(report))
+    [.. initial, "--html", report] if [
+        "plan", "verify", "repair", "fill", "compare",
+      ].contains(args[0]) => (initial, Some(report))
     _ => (args[:], None)
   }
   match arguments {
@@ -150,6 +151,9 @@ fn run(args : Array[String]) -> Unit raise {
       let source = @move.Inventory::decode(read_text(input))
       let draft = @move.build_plan(source, profile)
       write_text(output, @json.ToJson::to_json(draft).stringify(indent=2))
+      if html is Some(file) {
+        write_text(file, draft.review_html())
+      }
       for directory in draft.directories {
         if directory.source != directory.target {
           println("\{directory.source} -> \{directory.target}")
@@ -165,6 +169,8 @@ fn run(args : Array[String]) -> Unit raise {
       let approved = @move.MovePlan::decode(read_text(input)).approve()
       write_text(output, @json.ToJson::to_json(approved).stringify(indent=2))
     }
+    ["preview", input, output] =>
+      write_text(output, @move.MovePlan::decode(read_text(input)).review_html())
     ["approve", input, output, "--inventory", inventory] => {
       let snapshot = @move.Inventory::decode(read_text(inventory))
       let approved = @move.MovePlan::decode(read_text(input)).approve_against(
