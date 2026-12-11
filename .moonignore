@@ -6,5 +6,7 @@
 /.local/
 /node_modules/
 /project-proposal.md
+/submission-proposal.md
+/docs/test-evidence.md
 /scripts/setup-toolchain.ps1
 *.tmp
