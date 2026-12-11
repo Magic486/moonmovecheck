@@ -34,7 +34,8 @@ Extract-MoonArchive "$base/binaries/$version/$bundle" $bundleHash (Join-Path $in
 Extract-MoonArchive "$base/cores/$core" $coreHash (Join-Path $install $core) $library
 $bin = Join-Path $install 'bin'
 if (-not $IsWindows) {
-    chmod +x (Join-Path $bin 'moon') (Join-Path $bin 'moonc') (Join-Path $bin 'moonrun')
+    $binaries = (Get-ChildItem -LiteralPath $bin -File).FullName
+    chmod +x -- @binaries
     if ($LASTEXITCODE) { throw 'Could not make the toolchain binaries executable.' }
 }
 $env:MOON_HOME = $install.FullName
