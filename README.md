@@ -2,11 +2,20 @@
 
 把旧硬盘、Linux 目录或移动硬盘里的资料搬到新盘时，先确定每份文件应该落在哪，再按内容核对。MoonMoveCheck 能为 Windows 撞名文件生成改名草稿，接受用户确认的路径，找出漏件、坏件和放错位置的副本，并补拷空缺位置后复验。所有操作在本地执行。
 
-十二月送审材料和复验证据见 [一页申报书](https://github.com/Magic486/moonmovecheck/blob/main/submission-proposal.md) 和 [实测及提交证据](https://github.com/Magic486/moonmovecheck/blob/main/docs/test-evidence.md)。这里的命令对应 GitHub `main`。
+版本 `0.2.0` 的命令行工具和库来自同一份[源码](https://github.com/Magic486/moonmovecheck/tree/v0.2.0)。[跨机实测与验证记录](https://github.com/Magic486/moonmovecheck/blob/main/docs/test-evidence.md)包含独立 SHA-256 对照结果。
 
 ## 跑一遍
 
-需要 MoonBit 1.0 RC1（`moonc v1.0.0-rc1+3c0520448`）及 Node.js 24。构建后，在源数据目录与目标数据目录之外存放 JSON 和 HTML 报告。
+使用 MoonBit 1.0 RC2 或 RC1 及 Node.js 24。命令行工具从源码构建。在空目录下执行以下命令即可运行自带的迁移示例，样本由脚本在临时目录创建，成功时输出 `CLI integration passed` 和平台名。
+
+```sh
+git clone --branch v0.2.0 --depth 1 https://github.com/Magic486/moonmovecheck.git
+cd moonmovecheck
+moon build --target js
+node tests/e2e.cjs
+```
+
+使用自己的数据时，在源数据目录与目标数据目录之外存放 JSON 和 HTML 报告。
 
 ```sh
 moon build --target js
@@ -53,7 +62,12 @@ JSON 结果写到标准输出。退出码 `0` 代表指定清单上的文件和�
 
 ## 可复现验证
 
+Windows 和 Ubuntu 的 [CI](https://github.com/Magic486/moonmovecheck/actions/workflows/ci.yml) 各测试两套编译器与配套 core，分别为 `1.0.0-rc1+3c0520448` 和 `1.0.0-rc2+ca74ebe6d`。两套环境均使用 JS 后端。安装脚本固定了下载地址和 SHA-256，详见 [setup-toolchain.ps1](https://github.com/Magic486/moonmovecheck/blob/v0.2.0/scripts/setup-toolchain.ps1)。归档和注册表检查还需要 Python 3.12。
+
 ```sh
+moon version --all
+moon fmt --check
+moon check --target js --deny-warn
 moon test --target js --deny-warn
 moon build --target js --deny-warn
 node tests/e2e.cjs
@@ -66,7 +80,9 @@ python tests/package_consumer.py
 
 ## 作为库使用
 
-公开 API 接收 `Inventory`，以 `build_plan` 生成草稿，由 `approve_against()` 对原始清单校验并确认，再通过 `audit` 与目标目录的清单比较。`Report::to_html` 返回离线报告。CLI 的 Node.js 层只处理文件系统、进程入口和流式哈希。接口与独立消费示例见 `pkg.generated.mbti` 和 `tests/package_consumer.py`。Mooncakes 已发布的 `0.1.0` 对应首版，安装命令为 `moon add Magic486/moonmovecheck@0.1.0`。
+在自己的 MoonBit 项目中运行 `moon add Magic486/moonmovecheck@0.2.0`。公开 API 接收 `Inventory`，以 `build_plan` 生成草稿，用 `review_html()` 审阅改名，调用 `preflight` 检查路径，再由 `approve_against()` 对照原始清单确认。`audit` 核对目标端清单，`Report::to_html` 返回离线报告。CLI 的 Node.js 层负责文件系统、进程入口和流式哈希。
+
+在本仓库运行 `python tests/package_consumer.py --registry` 可新建临时消费项目，从 Mooncakes 安装此版本并验证以上接口。省略 `--registry` 则测试本地打包结果。首版已确认的迁移清单仍可使用。手动构造 `Report` 的调用方需补上新增的 `target_conflicts` 字段。
 
 ## 来源与许可
 

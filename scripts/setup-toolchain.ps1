@@ -1,24 +1,37 @@
-param([string] $Destination = (Join-Path $env:RUNNER_TEMP 'moonbit-rc1'))
+param(
+    [ValidateSet('rc1', 'rc2')][string] $Toolchain = 'rc2',
+    [string] $Destination = (Join-Path ([IO.Path]::GetTempPath()) "moonbit-$Toolchain")
+)
 
 $ErrorActionPreference = 'Stop'
-$version = '1.0.0-rc1%2B3c0520448'
+$version = if ($Toolchain -eq 'rc1') { '1.0.0-rc1%2B3c0520448' } else { '1.0.0-rc2%2Bca74ebe6d' }
 $base = 'https://cli.moonbitlang.com'
 if ($IsWindows) {
     $bundle = 'moonbit-windows-x86_64.zip'
     $core = "core-$version.zip"
-    $bundleHash = '6f2d0b32a2327decbcee14b39bd037c831ab055b6faf5bb9d1afe5db28fda0ab'
-    $coreHash = '77e1b9c73a9aba7bfa7a5c06687ba7ab2335305c8328e168bdc25d9f6237a08c'
+    if ($Toolchain -eq 'rc1') {
+        $bundleHash = '6f2d0b32a2327decbcee14b39bd037c831ab055b6faf5bb9d1afe5db28fda0ab'
+        $coreHash = '77e1b9c73a9aba7bfa7a5c06687ba7ab2335305c8328e168bdc25d9f6237a08c'
+    } else {
+        $bundleHash = '013bff21cc02fe9e88136a7fdc0411bdbe5955e40f6a0cb093643fd3d3d849ae'
+        $coreHash = 'bec6d79ccd6a3c70992c0de346d52f9eb85f068e7ffacc0de62db36bd28fcecf'
+    }
 } else {
     $bundle = 'moonbit-linux-x86_64.tar.gz'
     $core = "core-$version.tar.gz"
-    $bundleHash = '113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0'
-    $coreHash = 'a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751'
+    if ($Toolchain -eq 'rc1') {
+        $bundleHash = '113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0'
+        $coreHash = 'a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751'
+    } else {
+        $bundleHash = 'bfc70b6806cc3f4bee8a15ef5ead4b74f152982801168cee663de4cc77d2d4ca'
+        $coreHash = '34512ac4ba2847b4c372424dd068baf82a862a7c103bedac259f5b977cff8b64'
+    }
 }
 
 $install = New-Item -ItemType Directory -Path $Destination
 $library = New-Item -ItemType Directory -Path (Join-Path $install 'lib')
 function Extract-MoonArchive($Url, $Expected, $File, $Output) {
-    curl -fsSL --retry 2 $Url -o $File
+    curl -fsSL --retry 2 --retry-all-errors $Url -o $File
     if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $File).Hash -ine $Expected) {
         throw "MoonBit archive checksum mismatch: $File"
     }

@@ -1,6 +1,8 @@
 # 2026 年 12 月赛 · MoonMoveCheck 实测与提交证据
 
-本期代码基线为 [`8ee5d0d`](https://github.com/Magic486/moonmovecheck/commit/8ee5d0d53f194ebaab5f49aac6c45e2e899074e9)，核对日期 2026-12-11。送审以 GitHub 代码为准。已发布的 [Mooncakes `0.1.0`](https://mooncakes.io/docs/Magic486/moonmovecheck@0.1.0) 对应此前的 [`78cce53`](https://github.com/Magic486/moonmovecheck/releases/tag/v0.1.0) 基线。
+当前版本为 [GitHub v0.2.0](https://github.com/Magic486/moonmovecheck/releases/tag/v0.2.0) 和 [Mooncakes 0.2.0](https://mooncakes.io/docs/Magic486/moonmovecheck@0.2.0)。版本发布页列出对应的 CI 和安装验证信息。复查时可在该标签下运行 `python tests/package_consumer.py --registry`，通过独立模块验证改名审阅、路径预检、原清单确认与双文件验收。
+
+下列跨机实测和首批提交记录对应 2026-12-11 的功能基线 [`8ee5d0d`](https://github.com/Magic486/moonmovecheck/commit/8ee5d0d53f194ebaab5f49aac6c45e2e899074e9)。首版 [0.1.0](https://github.com/Magic486/moonmovecheck/releases/tag/v0.1.0) 仅供历史对照。
 
 ## 独立 Linux 主机到 Windows NTFS
 

@@ -15,8 +15,13 @@ CONSUMER_TEST = '''
 test "consumer can approve and audit a relocated file" {
   let upper : @move.FileEntry = { path: "Report.pdf", size: "1", sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
   let lower : @move.FileEntry = { path: "report.pdf", size: "1", sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
-  let draft = @move.build_plan({ files: [lower, upper], directories: [], issues: [] }, "windows")
-  let plan = draft.approve()
+  let inventory : @move.Inventory = { files: [lower, upper], directories: [], issues: [] }
+  let draft = @move.build_plan(inventory, "windows")
+  assert_true(draft.review_html().contains("report-2.pdf"))
+  let blocked = @move.preflight(draft, { files: [], directories: ["Report.pdf"], issues: [] })
+  assert_false(blocked.ready)
+  assert_eq(blocked.conflicts[0].path, "Report.pdf")
+  let plan = draft.approve_against(inventory)
   let report = @move.audit(plan, { files: [upper, { ..lower, path: "report-2.pdf" }], directories: [], issues: [] })
   assert_true(report.complete)
   assert_eq(report.matched, 2)
@@ -38,7 +43,8 @@ def archive_consumer(root):
         names = set(package.namelist())
         required = {
             "moon.mod", "moon.pkg", "pkg.generated.mbti", "model.mbt", "plan.mbt",
-            "verify.mbt", "html.mbt", "cmd/main/main.mbt", "bin/filesystem.cjs",
+            "verify.mbt", "html.mbt", "preflight.mbt", "cmd/main/main.mbt",
+            "cmd/main/recovery.mbt", "bin/filesystem.cjs",
             "bin/moonmovecheck.cjs", "README.md", "LICENSE",
         }
         assert required <= names, required - names

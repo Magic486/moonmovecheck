@@ -8,6 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        toolchain: [rc1, rc2]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -18,12 +19,13 @@ jobs:
         with:
           python-version: '3.12'
       - shell: pwsh
-        run: ./scripts/setup-toolchain.ps1
+        run: ./scripts/setup-toolchain.ps1 -Toolchain ${{ matrix.toolchain }}
       - shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $ErrorActionPreference = 'Stop'
           moon version --all
+          Get-Content (Join-Path $env:MOON_HOME 'lib/core/moon.mod') -TotalCount 3
           moon fmt --check
           moon check --target js --deny-warn
           moon test --target js --deny-warn
